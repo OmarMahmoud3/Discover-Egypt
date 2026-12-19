@@ -6,6 +6,7 @@ import { usePlaces, normalizePlace } from '../context/PlacesContext';
 import { getPlaceSlugKeys } from '../lib/placeLocale';
 import { useLanguage } from '../context/LanguageContext';
 import { isUuid } from '../lib/uuidUtils';
+import PlaceReviews from '../Components/PlaceReviews';
 
 function GalleryViewer({ place, placeName, badges }) {
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
@@ -164,6 +165,7 @@ export default function PlaceDetails() {
   const [supabasePlace, setSupabasePlace] = useState(() => cachedPlace || null);
   const [loadingSupabase, setLoadingSupabase] = useState(() => !cachedPlace);
   const [hasCheckedSupabase, setHasCheckedSupabase] = useState(() => !!cachedPlace);
+  const [reviewSummary, setReviewSummary] = useState({ count: 0, average: 0 });
 
   const { isFavorite, toggleFavorite, showToast } = useFavorites();
   const { t, isArabic, getPlaceName, getPlaceLocation, getPlaceDescription, getPlaceGateInfo } = useLanguage();
@@ -440,11 +442,13 @@ export default function PlaceDetails() {
                   <span className="material-symbols-outlined material-filled" style={{ fontSize: '16px', color: 'var(--gold-dark)' }}>
                     star
                   </span>
-                  <span>{place.rating}</span>
+                  <span>{reviewSummary.average ? reviewSummary.average.toFixed(1) : '0'}</span>
                 </div>
                 <span>•</span>
                 <span style={{ fontWeight: 600, color: 'var(--primary)' }}>
-                  {place.reviewCount} {t('details.verifiedReviews')}
+                  {reviewSummary.count > 0
+                    ? `${reviewSummary.count} ${t('details.verifiedReviews')}`
+                    : t('reviews.noneShort')}
                 </span>
                 <span>•</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--secondary)', fontWeight: 700 }}>
@@ -593,6 +597,9 @@ export default function PlaceDetails() {
                 </div>
               </section>
             )}
+
+            {/* Ratings & Comments — readable by everyone, writable by signed-in users */}
+            <PlaceReviews place={place} onSummary={setReviewSummary} />
           </div>
 
           {/* Sidebar Column: "Field Notes & Visitor Briefing" */}
