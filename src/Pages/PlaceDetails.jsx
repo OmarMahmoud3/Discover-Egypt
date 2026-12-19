@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useFavorites } from '../context/FavoritesContext';
-import { usePlaces } from '../context/PlacesContext';
+import { usePlaces, normalizePlace } from '../context/PlacesContext';
+import { getPlaceSlugKeys } from '../lib/placeLocale';
 import { useLanguage } from '../context/LanguageContext';
 import { isUuid } from '../lib/uuidUtils';
-import realPhotosMap from '../data/realPhotosMap.json';
 
-function GalleryViewer({ place, placeName }) {
+function GalleryViewer({ place, placeName, badges }) {
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const gallery = place.gallery && place.gallery.length > 0 ? place.gallery : [
     { title: place.name, badge: 'المعلم', url: place.image, alt: place.name }
@@ -59,7 +59,7 @@ function GalleryViewer({ place, placeName }) {
             zIndex: 2,
           }}
         >
-          {(place.badges || []).map((badge, idx) => (
+          {(badges || []).map((badge, idx) => (
             <div
               key={idx}
               className={idx === 0 ? 'badge badge-unesco' : 'badge badge-wonder'}
@@ -156,7 +156,7 @@ function GalleryViewer({ place, placeName }) {
 
 export default function PlaceDetails() {
   const { id } = useParams();
-  const placeId = id || 'giza-pyramids';
+  const placeId = id || 'giza-plateau';
 
   const { getPlaceByIdOrSlug } = usePlaces();
   const cachedPlace = getPlaceByIdOrSlug(placeId);
@@ -181,8 +181,13 @@ export default function PlaceDetails() {
 
     setLoadingSupabase(true);
     let query = supabase.from('places').select('*');
+    const slugKeys = getPlaceSlugKeys(placeId);
     if (isUuid(placeId)) {
       query = query.or(`id.eq.${placeId},slug.eq.${placeId}`);
+    } else if (slugKeys.length > 1) {
+      // The link may use the place's legacy alias (e.g. /places/karnak-temple)
+      // rather than the canonical slug stored in the database.
+      query = query.in('slug', slugKeys);
     } else {
       query = query.eq('slug', placeId);
     }
@@ -194,57 +199,7 @@ export default function PlaceDetails() {
         setLoadingSupabase(false);
         setHasCheckedSupabase(true);
         if (!error && data) {
-          const realPhoto = realPhotosMap[data.slug] || realPhotosMap[data.id];
-          const activeImage = realPhoto || data.image_url;
-          const galleryItems = activeImage
-            ? [{ url: activeImage, title: data.name, alt: data.name }]
-            : Array.isArray(data.gallery) && data.gallery.length > 0
-              ? data.gallery.map((img) => (typeof img === 'string' ? { url: img, title: data.name, alt: data.name } : img))
-              : [];
-
-          setSupabasePlace({
-            id: data.id,
-            slug: data.slug || data.id,
-            name: data.name,
-            name_en: data.name_en || data.name,
-            nameEn: data.name_en || data.name,
-            city: data.city || (isArabic ? 'مصر' : 'Egypt'),
-            city_en: data.city_en || data.city || 'Egypt',
-            cityEn: data.city_en || data.city || 'Egypt',
-            cityKey: (data.city_en || data.city || '').toLowerCase(),
-            category: data.category || (isArabic ? 'معلم سياحي' : 'Attraction'),
-            category_en: data.category_en || data.category || 'Attraction',
-            categoryEn: data.category_en || data.category || 'Attraction',
-            rating: data.rating || 4.9,
-            reviewCount: data.review_count || '1,450',
-            image: activeImage,
-            gallery: galleryItems,
-            historicalText: data.description || (isArabic ? 'معلم سياحي وتراثي متميز في جمهورية مصر العربية.' : 'A distinguished tourism and heritage site in Egypt.'),
-            historicalTextEn: data.description_en || data.description || 'A distinguished tourism and heritage site in Egypt.',
-            location: isArabic ? `${data.city || 'مصر'}، جمهورية مصر العربية` : `${data.city_en || data.city || 'Egypt'}, Egypt`,
-            locationEn: `${data.city_en || data.city || 'Egypt'}, Egypt`,
-            gateInfo: isArabic ? 'يُنصح بالحجز عبر البوابة الرسمية' : 'Bookings advised through official gate',
-            gateInfoEn: 'Bookings advised through official gate',
-            mapsUrl: data.latitude && data.longitude ? `https://maps.google.com/?q=${data.latitude},${data.longitude}` : `https://maps.google.com/?q=${encodeURIComponent(data.name_en || data.name)}`,
-            badges: data.badges || (isArabic ? ['معلم موثق', 'تراث وطني'] : ['Documented Landmark', 'National Heritage']),
-            badgesEn: data.badges_en || ['Documented Landmark', 'National Heritage'],
-            quickInfo: data.quickInfo || {
-              hours: '08:00 ص – 05:00 م',
-              hoursEn: '08:00 AM – 05:00 PM',
-              season: 'طوال العام',
-              seasonEn: 'Year-round',
-              duration: 'ساعتان مقترحة',
-              durationEn: '2 hours suggested',
-              payment: 'دفع إلكتروني بالبطاقات',
-              paymentEn: 'Electronic card payment only',
-            },
-            metrics: [
-              { label: isArabic ? 'التقييم' : 'Rating', value: '4.9 ★', sub: isArabic ? 'تقييم الزوار' : 'Visitor rating' },
-              { label: isArabic ? 'المدينة' : 'City', value: isArabic ? (data.city || 'مصر') : (data.city_en || data.city || 'Egypt'), sub: isArabic ? 'الموقع' : 'Location' },
-            ],
-            tips: Array.isArray(data.tips) ? data.tips : [],
-            nearby: Array.isArray(data.nearby) ? data.nearby : [],
-          });
+          setSupabasePlace(normalizePlace(data));
         }
       })
       .catch(() => {
@@ -416,7 +371,12 @@ export default function PlaceDetails() {
 
       <div className="container" style={{ marginTop: '24px' }}>
         {/* Full-width Archival Gallery */}
-        <GalleryViewer key={placeId} place={place} placeName={placeName} />
+        <GalleryViewer
+          key={placeId}
+          place={place}
+          placeName={placeName}
+          badges={isArabic ? place.badges : (place.badgesEn && place.badgesEn.length ? place.badgesEn : place.badges)}
+        />
 
         {/* Dual-Column Editorial Layout */}
         <div className="monograph-grid">

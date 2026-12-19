@@ -115,10 +115,27 @@ export function FavoritesProvider({ children }) {
     }, 2800);
   }, []);
 
-  const isFavorite = useCallback(
-    (id) => Array.isArray(favoriteIds) && favoriteIds.includes(id),
-    [favoriteIds]
-  );
+  // A place can be saved under its id, its slug or its legacy alias. Resolve
+  // every stored key to the place it belongs to so the saved list, the heart
+  // buttons and the badge counters all agree.
+  const favoriteKeys = useMemo(() => {
+    const keys = new Set();
+    const placeByKey = new Map();
+    places.forEach((place) => {
+      [place.id, place.slug, place.alias].filter(Boolean).forEach((key) => placeByKey.set(key, place));
+    });
+    (Array.isArray(favoriteIds) ? favoriteIds : []).forEach((id) => {
+      const place = placeByKey.get(id);
+      if (place) {
+        [place.id, place.slug, place.alias].filter(Boolean).forEach((key) => keys.add(key));
+      } else {
+        keys.add(id);
+      }
+    });
+    return keys;
+  }, [favoriteIds, places]);
+
+  const isFavorite = useCallback((id) => favoriteKeys.has(id), [favoriteKeys]);
 
   // Safe async cloud persistence helper (never throws or crashes on missing .catch)
   const syncFavoriteToCloud = useCallback(async (currentUserId, placeId, willRemove) => {
@@ -156,7 +173,7 @@ export function FavoritesProvider({ children }) {
     (id, placeName = '', customMessage = '') => {
       if (!id) return;
       const isEn = localStorage.getItem('discover_egypt_lang') === 'en';
-      const willRemove = Array.isArray(favoriteIds) && favoriteIds.includes(id);
+      const willRemove = favoriteKeys.has(id);
 
       const msg =
         customMessage ||
@@ -170,7 +187,11 @@ export function FavoritesProvider({ children }) {
 
       setFavoriteIds((prev) => {
         const current = Array.isArray(prev) ? prev : [];
-        return willRemove ? current.filter((item) => item !== id) : [...current, id];
+        if (!willRemove) return current.includes(id) ? current : [...current, id];
+        // Drop every key that points at the same place (id, slug or alias).
+        const place = places.find((p) => p.id === id || p.slug === id || p.alias === id);
+        const staleKeys = new Set([id, place?.id, place?.slug, place?.alias].filter(Boolean));
+        return current.filter((item) => !staleKeys.has(item));
       });
 
       showToast(msg);
@@ -179,14 +200,19 @@ export function FavoritesProvider({ children }) {
         syncFavoriteToCloud(userId, id, willRemove);
       }
     },
-    [favoriteIds, userId, showToast, syncFavoriteToCloud]
+    [favoriteKeys, places, userId, showToast, syncFavoriteToCloud]
   );
 
   const removeFavorite = useCallback(
     (id, placeName = '', customMessage = '') => {
       if (!id) return;
       const isEn = localStorage.getItem('discover_egypt_lang') === 'en';
-      setFavoriteIds((prev) => (Array.isArray(prev) ? prev.filter((item) => item !== id) : []));
+      setFavoriteIds((prev) => {
+        const current = Array.isArray(prev) ? prev : [];
+        const place = places.find((p) => p.id === id || p.slug === id || p.alias === id);
+        const staleKeys = new Set([id, place?.id, place?.slug, place?.alias].filter(Boolean));
+        return current.filter((item) => !staleKeys.has(item));
+      });
 
       const msg =
         customMessage ||
@@ -197,7 +223,7 @@ export function FavoritesProvider({ children }) {
         syncFavoriteToCloud(userId, id, true);
       }
     },
-    [userId, showToast, syncFavoriteToCloud]
+    [places, userId, showToast, syncFavoriteToCloud]
   );
 
   const clearAllFavorites = useCallback(
@@ -218,11 +244,9 @@ export function FavoritesProvider({ children }) {
 
   const favoritePlaces = useMemo(() => {
     return places.filter(
-      (place) =>
-        Array.isArray(favoriteIds) &&
-        (favoriteIds.includes(place.id) || favoriteIds.includes(place.slug))
+      (place) => favoriteKeys.has(place.id) || (place.slug && favoriteKeys.has(place.slug))
     );
-  }, [places, favoriteIds]);
+  }, [places, favoriteKeys]);
 
   return (
     <FavoritesContext.Provider

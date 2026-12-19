@@ -27,7 +27,7 @@ export default function Profile() {
   const navigate = useNavigate();
   const { session, profile, isAdmin, handleLogout, handleDeleteAccount, refreshProfile } = useAdminAuth();
   const { lang, setLanguage, t, isArabic } = useLanguage();
-  const { favoriteIds } = useFavorites();
+  const { favoritePlaces } = useFavorites();
   const { places } = usePlaces();
 
   // URL search params for active tab deep-linking
@@ -382,9 +382,9 @@ export default function Profile() {
 
   // Saved Places preview list
   const savedPlacesList = useMemo(() => {
-    if (!Array.isArray(favoriteIds) || !Array.isArray(places)) return [];
-    return places.filter((p) => favoriteIds.includes(p.id)).slice(0, 4);
-  }, [favoriteIds, places]);
+    if (!Array.isArray(favoritePlaces)) return [];
+    return favoritePlaces.slice(0, 4);
+  }, [favoritePlaces]);
 
   // Unique cities list for preferred destination selector
   const availableCities = useMemo(() => {
@@ -570,7 +570,7 @@ export default function Profile() {
                     </span>
                   </div>
                   <div>
-                    <div className="profile-stat-num">{favoriteIds.length}</div>
+                    <div className="profile-stat-num">{favoritePlaces.length}</div>
                     <div className="profile-stat-label">{t('nav.favorites')}</div>
                   </div>
                 </div>
@@ -1174,7 +1174,7 @@ export default function Profile() {
                     gap: '4px',
                   }}
                 >
-                  <span>{t('profile.viewAllFavorites', { count: favoriteIds.length })}</span>
+                  <span>{t('profile.viewAllFavorites', { count: favoritePlaces.length })}</span>
                   <span className="material-symbols-outlined icon-flip-ltr" style={{ fontSize: '16px' }}>
                     arrow_forward
                   </span>

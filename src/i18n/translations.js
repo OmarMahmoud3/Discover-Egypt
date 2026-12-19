@@ -226,6 +226,8 @@ export const translations = {
       selectedPlace: 'المعلم المحدد',
       allCities: 'جميع المدن',
       allCategories: 'كل التصنيفات',
+      city: 'المدينة',
+      category: 'التصنيف',
       searchPlaceholder: 'ابحث عن معلم أو مدينة على الخريطة...',
     },
     profile: {
@@ -667,6 +669,8 @@ export const translations = {
       selectedPlace: 'Selected Destination',
       allCities: 'All Cities',
       allCategories: 'All Categories',
+      city: 'City',
+      category: 'Category',
       searchPlaceholder: 'Search for a place or city on the map...',
     },
     profile: {

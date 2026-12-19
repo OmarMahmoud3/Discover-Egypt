@@ -10,7 +10,7 @@ export default function Navbar({ session, onOpenAuth }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
-  const { favoriteIds } = useFavorites();
+  const { favoritePlaces } = useFavorites();
   const { lang, dir, toggleLanguage, setLanguage, t, isArabic } = useLanguage();
   const { isAdmin } = useAdminAuth();
 
@@ -58,7 +58,7 @@ export default function Navbar({ session, onOpenAuth }) {
     { path: '/explore', label: t('nav.explore'), icon: 'explore' },
     { path: '/map', label: t('nav.map'), icon: 'map' },
     { path: '/community', label: t('nav.community'), icon: 'groups' },
-    { path: '/favorites', label: t('nav.favorites'), icon: 'bookmark', badge: Array.isArray(favoriteIds) ? favoriteIds.length : 0 },
+    { path: '/favorites', label: t('nav.favorites'), icon: 'bookmark', badge: favoritePlaces.length },
   ];
 
   const isActive = (path) => {
