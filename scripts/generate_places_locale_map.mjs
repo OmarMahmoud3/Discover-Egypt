@@ -29,8 +29,6 @@ for (const place of PLACES_DATA) {
     cityKey: place.cityKey || null,
     categoryEn: place.categoryEn || null,
     categoryKey: place.categoryKey || null,
-    rating: typeof place.rating === 'number' ? place.rating : null,
-    reviewCount: place.reviewCount || null,
     badges: Array.isArray(place.badges) && place.badges.length ? place.badges : null,
     badgesEn: Array.isArray(place.badgesEn) && place.badgesEn.length ? place.badgesEn : null,
   };

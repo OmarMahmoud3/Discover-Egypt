@@ -42,8 +42,10 @@ export function normalizePlace(sp) {
   const curated = getCuratedLocale(slug) || {};
   const cityEn = sp.city_en || curated.cityEn || sp.city || 'Egypt';
   const categoryEn = sp.category_en || curated.categoryEn || sp.category || 'Attraction';
-  const rating = sp.rating ?? curated.rating ?? 4.8;
-  const reviewCount = sp.review_count ?? curated.reviewCount ?? '1,200';
+  // Ratings are earned on the site, not shipped with the seed data: a place
+  // starts at zero and only real reviews (public.place_reviews) move it.
+  const rating = Number(sp.rating) || 0;
+  const reviewCount = Number(sp.review_count) || 0;
 
   const gallery = activeImage
     ? [{ url: activeImage, title: sp.name, alt: sp.name }]
