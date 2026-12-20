@@ -2,8 +2,30 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import realPhotosMap from '../data/realPhotosMap.json';
+import { getCuratedLocale, resolveCanonicalSlug, getPlaceSlugKeys } from '../lib/placeLocale';
 
 const PlacesContext = createContext();
+
+// Visiting information curated for every destination (identical across the
+// dataset in src/data/placesData.js); used when the record has none of its own.
+const DEFAULT_QUICK_INFO = {
+  hours: '08:00 ص - 05:00 م',
+  hoursEn: '08:00 AM - 05:00 PM',
+  hoursSub: 'يومياً طوال العام',
+  hoursSubEn: 'Daily year-round',
+  season: 'أكتوبر — مايو',
+  seasonEn: 'October — May',
+  seasonSub: 'أفضل أوقات الزيارة',
+  seasonSubEn: 'Optimal travel period',
+  duration: 'ساعتان إلى 3 ساعات',
+  durationEn: '2 to 3 hours',
+  durationSub: 'لجولة ممتعة ومتكاملة',
+  durationSubEn: 'For a complete visit',
+  payment: 'بطاقات إلكترونية وتذاكر',
+  paymentEn: 'Electronic Cards & Tickets',
+  paymentSub: 'بوابات الدخول الرسمية',
+  paymentSubEn: 'Official ticketing gate',
+};
 
 /**
  * Normalizes a place record fetched from Supabase
@@ -14,6 +36,16 @@ export function normalizePlace(sp) {
   const slug = sp.slug || sp.id;
   const realPhoto = realPhotosMap[slug] || realPhotosMap[sp.id];
   const activeImage = realPhoto || sp.image_url || '';
+  // The `places` table only stores the Arabic display fields, so the English
+  // labels, the filter keys, the legacy alias and the curated rating come from
+  // the curated locale map (see src/lib/placeLocale.js).
+  const curated = getCuratedLocale(slug) || {};
+  const cityEn = sp.city_en || curated.cityEn || sp.city || 'Egypt';
+  const categoryEn = sp.category_en || curated.categoryEn || sp.category || 'Attraction';
+  // Ratings are earned on the site, not shipped with the seed data: a place
+  // starts at zero and only real reviews (public.place_reviews) move it.
+  const rating = Number(sp.rating) || 0;
+  const reviewCount = Number(sp.review_count) || 0;
 
   const gallery = activeImage
     ? [{ url: activeImage, title: sp.name, alt: sp.name }]
@@ -26,16 +58,17 @@ export function normalizePlace(sp) {
     id: sp.id,
     slug: sp.slug || sp.id,
     name: sp.name || '',
-    nameEn: sp.name_en || sp.name || '',
-    name_en: sp.name_en || sp.name || '',
+    nameEn: sp.name_en || curated.nameEn || sp.name || '',
+    name_en: sp.name_en || curated.nameEn || sp.name || '',
+    alias: sp.alias || curated.alias || null,
     city: sp.city || 'مصر',
-    cityEn: sp.city_en || sp.city || 'Egypt',
-    city_en: sp.city_en || sp.city || 'Egypt',
-    cityKey: (sp.city_en || sp.city || '').toLowerCase(),
+    cityEn,
+    city_en: cityEn,
+    cityKey: sp.city_en ? sp.city_en.toLowerCase() : (curated.cityKey || (sp.city || '').toLowerCase()),
     category: sp.category || 'معلم سياحي',
-    categoryEn: sp.category_en || sp.category || 'Attraction',
-    category_en: sp.category_en || sp.category || 'Attraction',
-    categoryKey: (sp.category_en || sp.category || '').toLowerCase(),
+    categoryEn,
+    category_en: categoryEn,
+    categoryKey: sp.category_en ? sp.category_en.toLowerCase() : (curated.categoryKey || (sp.category || '').toLowerCase()),
     description: sp.description || '',
     historicalText: sp.description || '',
     historicalTextEn: sp.description_en || sp.description || '',
@@ -46,23 +79,22 @@ export function normalizePlace(sp) {
     longitude: typeof sp.longitude === 'number' && !isNaN(sp.longitude) ? sp.longitude : null,
     is_published: sp.is_published ?? true,
     mapsUrl: sp.latitude && sp.longitude ? `https://maps.google.com/?q=${sp.latitude},${sp.longitude}` : null,
-    rating: sp.rating ?? 4.8,
-    reviewCount: sp.review_count ?? '1,200',
-    badges: sp.badges || [sp.category || 'معلم سياحي'],
-    badgesEn: sp.badges_en || [sp.category_en || sp.category || 'Attraction'],
-    quickInfo: sp.quickInfo || {
-      duration: 'ساعتان مقترحة',
-      durationEn: '2 hours suggested',
-    },
+    rating,
+    reviewCount,
+    badges: sp.badges || curated.badges || [sp.category || 'معلم سياحي'],
+    badgesEn: sp.badges_en || curated.badgesEn || [categoryEn],
+    // The `places` table has no visiting-info columns, so the curated defaults
+    // keep the detail cards filled instead of rendering empty rows.
+    quickInfo: sp.quickInfo || DEFAULT_QUICK_INFO,
     metrics: sp.metrics || [
-      { label: 'التقييم', value: `${sp.rating ?? 4.9} ★` },
-      { label: 'المراجعات', value: sp.review_count ?? '1,200+' },
+      { label: 'التقييم', value: `${rating} ★` },
+      { label: 'المراجعات', value: reviewCount },
       { label: 'المدينة', value: sp.city || 'مصر' },
     ],
     metricsEn: sp.metrics_en || sp.metricsEn || [
-      { label: 'Rating', value: `${sp.rating ?? 4.9} ★` },
-      { label: 'Reviews', value: sp.review_count ?? '1,200+' },
-      { label: 'City', value: sp.city_en || sp.city || 'Egypt' },
+      { label: 'Rating', value: `${rating} ★` },
+      { label: 'Reviews', value: reviewCount },
+      { label: 'City', value: cityEn },
     ],
     tips: Array.isArray(sp.tips) ? sp.tips : [],
     nearby: Array.isArray(sp.nearby) ? sp.nearby : [],
@@ -146,7 +178,20 @@ export function PlacesProvider({ children }) {
   const getPlaceByIdOrSlug = useCallback(
     (idOrSlug) => {
       if (!idOrSlug) return null;
-      return places.find((p) => p.id === idOrSlug || p.slug === idOrSlug) || null;
+      // Legacy links use a place's alias (e.g. /places/karnak-temple) instead of
+      // its canonical slug, so resolve those to the same record.
+      const canonicalSlug = resolveCanonicalSlug(idOrSlug);
+      const slugKeys = getPlaceSlugKeys(idOrSlug);
+      return (
+        places.find(
+          (p) =>
+            p.id === idOrSlug ||
+            p.slug === idOrSlug ||
+            p.alias === idOrSlug ||
+            (canonicalSlug && p.slug === canonicalSlug) ||
+            (p.slug && slugKeys.includes(p.slug))
+        ) || null
+      );
     },
     [places]
   );

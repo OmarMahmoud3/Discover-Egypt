@@ -5,7 +5,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 
 export default function MobileNav({ onOpenAuth }) {
   const location = useLocation();
-  const { favoriteIds } = useFavorites();
+  const { favoritePlaces } = useFavorites();
   const { t } = useLanguage();
   const { session } = useAdminAuth();
 
@@ -14,7 +14,7 @@ export default function MobileNav({ onOpenAuth }) {
     { path: '/explore', label: t('mobile.explore'), icon: 'explore' },
     { path: '/community', label: t('mobile.community'), icon: 'groups' },
     { path: '/map', label: t('mobile.map'), icon: 'map' },
-    { path: '/favorites', label: t('mobile.favorites'), icon: 'favorite', hasBadge: favoriteIds.length > 0 },
+    { path: '/favorites', label: t('mobile.favorites'), icon: 'favorite', hasBadge: favoritePlaces.length > 0 },
     session
       ? { path: '/profile', label: t('mobile.profile'), icon: 'person' }
       : { action: onOpenAuth, label: t('mobile.profile'), icon: 'person' },
